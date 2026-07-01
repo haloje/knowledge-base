@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Knowledge Base — halo.je</title>
+
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Knowledge Base">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#14171A">
+<link rel="manifest" href="manifest.json">
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+
+  :root{
+    --bg:#14171A; --bg-alt:#111316; --panel:#1B1F23; --panel-border:#262B30;
+    --line:#24282D; --text:#E8E6E1; --text-bright:#F2F0EA; --text-dim:#9a9c9e;
+    --text-faint:#6b6f74; --amber:#C97C3F; --teal:#4A8C8C; --rust:#B5533C; --stone:#8A8378;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%; margin:0; overscroll-behavior:none;}
+  body{
+    background:var(--bg); color:var(--text); font-family:'Inter',sans-serif;
+    padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom);
+  }
+  input::placeholder, textarea::placeholder{color:var(--text-faint);}
+  button{font-family:'Inter',sans-serif; -webkit-appearance:none; appearance:none; cursor:pointer;}
+  ::-webkit-scrollbar{width:0; height:0;}
+
+  #app{display:flex; flex-direction:column; height:100vh; height:100dvh;}
+
+  .topbar{
+    display:flex; align-items:center; gap:10px; padding:14px 16px 10px;
+    flex-shrink:0; background:var(--bg-alt); border-bottom:1px solid var(--line);
+  }
+  .brand-dot{width:10px; height:10px; border-radius:50%; background:var(--amber); box-shadow:0 0 8px #C97C3F88; flex-shrink:0;}
+  .brand-title{font-family:'Space Grotesk',sans-serif; font-size:14px; font-weight:700; letter-spacing:0.06em;}
+  .brand-sub{font-size:11px; color:var(--text-faint); margin-top:1px;}
+  .topbar-spacer{flex:1;}
+  .sync-dot{width:7px; height:7px; border-radius:50%; background:var(--teal); flex-shrink:0;}
+  .sync-dot.offline{background:var(--rust);}
+  .account-btn{background:none; border:none; color:var(--text-faint); font-size:12px; padding:6px 4px; font-family:'JetBrains Mono',monospace;}
+
+  .search-wrap{
+    display:flex; align-items:center; gap:8px; margin:0 16px 10px;
+    background:var(--panel); border:1px solid var(--panel-border); border-radius:10px; padding:10px 12px;
+    flex-shrink:0;
+  }
+  .search-wrap input{flex:1; background:none; border:none; outline:none; color:var(--text); font-size:15px;}
+  .search-clear{background:none; border:none; color:var(--text-faint); font-size:16px; padding:2px 4px;}
+
+  .chip-row{display:flex; gap:8px; overflow-x:auto; padding:0 16px 12px; flex-shrink:0;}
+  .chip{
+    display:flex; align-items:center; gap:6px; flex-shrink:0;
+    background:var(--panel); border:1px solid var(--panel-border); border-radius:20px;
+    padding:7px 13px; font-size:12.5px; color:var(--text-dim); white-space:nowrap;
+  }
+  .chip.active{background:#C97C3F22; border-color:var(--amber); color:var(--text-bright);}
+  .chip .dot{width:6px; height:6px; border-radius:50%;}
+  .chip .count{font-family:'JetBrains Mono',monospace; font-size:10.5px; color:var(--text-faint); margin-left:2px;}
+
+  #listPane{flex:1; overflow-y:auto; padding:4px 10px 90px;}
+  .empty-state{padding:50px 14px 0; text-align:left;}
+  .empty-title{font-family:'Space Grotesk',sans-serif; font-size:15px; color:#C7C2B8; margin-bottom:6px;}
+  .empty-body{font-size:13px; color:var(--text-faint); line-height:1.5;}
+
+  .entry-item{
+    display:flex; align-items:flex-start; gap:10px; width:100%;
+    background:none; border:none; border-radius:10px; padding:12px 10px;
+    text-align:left; margin-bottom:2px; border-bottom:1px solid var(--line);
+  }
+  .entry-item:active{background:var(--panel);}
+  .entry-dot{width:7px; height:7px; border-radius:50%; margin-top:6px; flex-shrink:0;}
+  .entry-title{font-size:14.5px; color:var(--text); font-weight:500; margin-bottom:4px; line-height:1.35;}
+  .entry-meta{display:flex; align-items:center; gap:4px; font-size:11.5px; color:#7d8085; font-family:'JetBrains Mono',monospace; flex-wrap:wrap;}
+  .entry-meta .proj{color:#7d8085;}
+  .entry-meta .date{margin-left:auto; color:#565a5f;}
+
+  .fab{
+    position:fixed; right:20px; bottom:calc(24px + env(safe-area-inset-bottom));
+    width:56px; height:56px; border-radius:50%; background:var(--amber); color:#14171A;
+    border:none; font-size:26px; display:flex; align-items:center; justify-content:center;
+    box-shadow:0 6px 20px #00000066; z-index:20;
+  }
+
+  .sheet{
+    position:fixed; inset:0; background:var(--bg); z-index:40;
+    display:flex; flex-direction:column; transform:translateY(100%);
+    transition:transform 0.28s ease; padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom);
+  }
+  .sheet.open{transform:translateY(0);}
+  .sheet-header{
+    display:flex; align-items:center; justify-content:space-between; padding:14px 16px;
+    border-bottom:1px solid var(--line); flex-shrink:0;
+  }
+  .sheet-header-label{font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:0.08em; color:var(--text-faint);}
+  .icon-btn{background:none; border:none; color:var(--text-dim); padding:8px; display:flex; border-radius:8px; font-size:14px;}
+  .icon-btn:active{background:var(--panel);}
+  .sheet-body{flex:1; overflow-y:auto; padding:20px 18px 40px;}
+
+  .badge{
+    display:inline-flex; align-items:center; gap:6px; border:1px solid; border-radius:20px;
+    padding:5px 11px; font-size:11.5px; font-family:'JetBrains Mono',monospace; margin-bottom:14px;
+  }
+  .detail-title{font-family:'Space Grotesk',sans-serif; font-size:23px; font-weight:600; margin:0 0 12px; line-height:1.3; color:var(--text-bright);}
+  .detail-meta-row{display:flex; align-items:center; gap:10px; margin-bottom:12px; flex-wrap:wrap;}
+  .project-pill{background:var(--panel); border:1px solid var(--panel-border); border-radius:6px; padding:3px 9px; font-size:11.5px; color:#C7C2B8; font-family:'JetBrains Mono',monospace;}
+  .detail-date{font-size:12px; color:var(--text-faint);}
+  .tag-row{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;}
+  .tag-chip{font-size:11px; color:var(--text-dim); background:var(--panel); border:1px solid var(--panel-border); border-radius:5px; padding:4px 9px; font-family:'JetBrains Mono',monospace;}
+  .divider{height:1px; background:var(--line); margin:20px 0;}
+  .content-text{font-size:15px; line-height:1.7; color:#C7C2B8; white-space:pre-wrap; word-break:break-word;}
+  .detail-actions{display:flex; gap:4px;}
+
+  .confirm-box{margin-top:26px; padding:14px 16px; background:#1F1614; border:1px solid #4a2e24; border-radius:10px; font-size:13.5px;}
+  .confirm-actions{display:flex; gap:10px; margin-top:12px;}
+  .btn-danger{background:var(--rust); color:#fff; border:none; border-radius:7px; padding:9px 16px; font-size:13px; font-weight:600;}
+  .btn-ghost{background:none; border:1px solid var(--panel-border); color:var(--text-dim); border-radius:7px; padding:9px 16px; font-size:13px;}
+
+  .title-input{
+    width:100%; background:transparent; border:none; outline:none;
+    font-family:'Space Grotesk',sans-serif; font-size:22px; font-weight:600; color:var(--text-bright);
+    padding:6px 0; border-bottom:1px solid var(--line); margin-bottom:16px;
+  }
+  .field-label{display:block; font-size:11px; color:var(--text-faint); margin-bottom:6px; font-family:'JetBrains Mono',monospace; letter-spacing:0.02em;}
+  .field-input{
+    width:100%; background:var(--panel); border:1px solid var(--panel-border); border-radius:8px;
+    padding:11px 12px; font-size:15px; color:var(--text); outline:none; margin-bottom:16px;
+  }
+  .content-area{
+    width:100%; min-height:180px; background:var(--panel); border:1px solid var(--panel-border); border-radius:10px;
+    padding:12px 14px; font-size:15px; line-height:1.6; color:var(--text); outline:none; resize:vertical; margin-bottom:22px;
+    font-family:'Inter',sans-serif;
+  }
+  .save-bar{position:sticky; bottom:0; display:flex; gap:10px; padding:12px 0 4px; background:var(--bg);}
+  .btn-primary{
+    flex:1; display:flex; align-items:center; justify-content:center; gap:6px;
+    background:var(--amber); color:#14171A; border:none; border-radius:9px;
+    padding:13px 16px; font-size:15px; font-weight:600;
+  }
+  .btn-primary:disabled{opacity:0.4;}
+
+  .save-toast{
+    position:fixed; top:calc(10px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%) translateY(-40px);
+    background:var(--panel); border:1px solid var(--panel-border); color:var(--text-dim);
+    font-size:12px; font-family:'JetBrains Mono',monospace; padding:7px 14px; border-radius:20px;
+    opacity:0; transition:all 0.25s ease; z-index:60; pointer-events:none;
+  }
+  .save-toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+
+  /* Auth screen */
+  #authScreen{
+    position:fixed; inset:0; background:var(--bg); z-index:100;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:24px; text-align:center;
+  }
+  .auth-halo{width:64px; height:64px; border-radius:50%; border:6px solid var(--amber);
+    box-shadow:0 0 24px #C97C3F55; margin-bottom:22px; position:relative;}
+  .auth-halo::after{content:''; position:absolute; width:16px; height:16px; border-radius:50%;
+    background:#F2C29A; top:50%; left:50%; transform:translate(-50%,-50%);}
+  .auth-title{font-family:'Space Grotesk',sans-serif; font-size:19px; font-weight:600; margin-bottom:6px;}
+  .auth-sub{font-size:13px; color:var(--text-faint); margin-bottom:28px; max-width:280px; line-height:1.5;}
+  .auth-input{
+    width:100%; max-width:300px; background:var(--panel); border:1px solid var(--panel-border); border-radius:9px;
+    padding:13px 14px; font-size:15px; color:var(--text); outline:none; margin-bottom:12px; text-align:center;
+  }
+  .auth-btn{
+    width:100%; max-width:300px; background:var(--amber); color:#14171A; border:none; border-radius:9px;
+    padding:13px 16px; font-size:15px; font-weight:600;
+  }
+  .auth-btn:disabled{opacity:0.4;}
+  .auth-msg{font-size:13px; color:var(--teal); margin-top:16px; max-width:280px; line-height:1.5;}
+  .auth-error{font-size:13px; color:var(--rust); margin-top:16px; max-width:280px; line-height:1.5;}
+  .auth-loading{font-size:13px; color:var(--text-faint);}
+</style>
+</head>
+<body>
+
+<div id="authScreen">
+  <div class="auth-halo"></div>
+  <div class="auth-loading" id="authLoading">Loading…</div>
+</div>
+
+<div id="app" style="display:none;">
+  <div class="topbar">
+    <div class="brand-dot"></div>
+    <div>
+      <div class="brand-title">KNOWLEDGE BASE</div>
+      <div class="brand-sub">halo.je field reference</div>
+    </div>
+    <div class="topbar-spacer"></div>
+    <div class="sync-dot" id="syncDot" title="Synced"></div>
+    <button class="account-btn" id="accountBtn">Sign out</button>
+  </div>
+
+  <div class="search-wrap">
+    <span style="color:var(--stone); font-size:15px;">⌕</span>
+    <input id="searchInput" placeholder="Search entries, tags, projects…" autocomplete="off" autocorrect="off" spellcheck="false">
+    <button class="search-clear" id="searchClear" style="display:none;">✕</button>
+  </div>
+
+  <div class="chip-row" id="chipRow"></div>
+
+  <div id="listPane"></div>
+
+  <button class="fab" id="fabNew" aria-label="New entry">+</button>
+</div>
+
+<div class="sheet" id="detailSheet">
+  <div class="sheet-header">
+    <button class="icon-btn" id="detailClose">‹ Back</button>
+    <div class="detail-actions">
+      <button class="icon-btn" id="detailEditBtn">Edit</button>
+      <button class="icon-btn" id="detailDeleteBtn">Delete</button>
+    </div>
+  </div>
+  <div class="sheet-body" id="detailBody"></div>
+</div>
+
+<div class="sheet" id="editorSheet">
+  <div class="sheet-header">
+    <span class="sheet-header-label" id="editorLabel">NEW ENTRY</span>
+    <button class="icon-btn" id="editorClose">✕</button>
+  </div>
+  <div class="sheet-body">
+    <input class="title-input" id="draftTitle" placeholder="Entry title…">
+    <div class="chip-row" id="editorChipRow" style="padding:0 0 18px; overflow-x:visible; flex-wrap:wrap;"></div>
+
+    <label class="field-label">Project (optional)</label>
+    <input class="field-input" id="draftProject" placeholder="e.g. Makai, FRM">
+
+    <label class="field-label">Tags (comma separated)</label>
+    <input class="field-input" id="draftTags" placeholder="e.g. crestron, lutron, rack">
+
+    <label class="field-label">Content</label>
+    <textarea class="content-area" id="draftContent" placeholder="Details, part numbers, steps, links…"></textarea>
+
+    <div class="save-bar">
+      <button class="btn-primary" id="draftSaveBtn">Save entry</button>
+    </div>
+  </div>
+</div>
+
+<div class="save-toast" id="saveToast">saved</div>
+
+<script>
+(function(){
+  var CATEGORIES = [
+    {key:'spec', label:'Product Spec', color:'#C97C3F'},
+    {key:'project', label:'Client Project', color:'#4A8C8C'},
+    {key:'fix', label:'Troubleshooting', color:'#B5533C'},
+    {key:'note', label:'General Note', color:'#8A8378'},
+  ];
+
+  function catMeta(key){
+    for (var i=0;i<CATEGORIES.length;i++){ if(CATEGORIES[i].key===key) return CATEGORIES[i]; }
+    return CATEGORIES[3];
+  }
+
+  // ---------- Supabase setup ----------
+  var cfg = window.SUPABASE_CONFIG || {};
+  var configured = cfg.url && cfg.anonKey && cfg.url.indexOf('YOUR_SUPABASE') === -1;
+  var supabase = configured ? window.supabase.createClient(cfg.url, cfg.anonKey) : null;
+
+  var entries = [];
+  var session = null;
+  var state = { query:'', category:'all', selectedId:null };
+  var draft = null;
+  var channel = null;
+
+  function showToast(msg){
+    var t = document.getElementById('saveToast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(function(){ t.classList.remove('show'); }, 1300);
+  }
+
+  function setSyncState(ok){
+    var dot = document.getElementById('syncDot');
+    dot.classList.toggle('offline', !ok);
+    dot.title = ok ? 'Synced' : 'Sync error';
+  }
+
+  function fmtDate(ts){
+    if(!ts) return '';
+    return new Date(ts).toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'});
+  }
+  function esc(s){
+    var d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML;
+  }
+  function rowToEntry(row){
+    return {
+      id: row.id, title: row.title, category: row.category, project: row.project || '',
+      tags: row.tags || [], content: row.content || '',
+      createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
+      updatedAt: row.updated_at ? new Date(row.updated_at).getTime() : Date.now(),
+    };
+  }
+
+  // ---------- Auth screen ----------
+  function showAuthScreen(mode, message){
+    var el = document.getElementById('authScreen');
+    document.getElementById('app').style.display = 'none';
+    el.style.display = 'flex';
+    if (!configured) {
+      el.innerHTML = '<div class="auth-halo"></div>' +
+        '<div class="auth-title">Setup needed</div>' +
+        '<div class="auth-sub">This app isn\'t connected to your Supabase project yet. Edit config.js with your project URL and anon key, then reload.</div>';
+      return;
+    }
+    if (mode === 'checkEmail') {
+      el.innerHTML = '<div class="auth-halo"></div>' +
+        '<div class="auth-title">Check your email</div>' +
+        '<div class="auth-sub">We sent a sign-in link to<br><strong style="color:#E8E6E1">'+esc(message)+'</strong><br>Tap it on this device to continue.</div>' +
+        '<button class="account-btn" id="backToLogin" style="margin-top:6px;">Use a different email</button>';
+      document.getElementById('backToLogin').addEventListener('click', function(){ showAuthScreen('login'); });
+      return;
+    }
+    el.innerHTML =
+      '<div class="auth-halo"></div>' +
+      '<div class="auth-title">Knowledge Base</div>' +
+      '<div class="auth-sub">Sign in with your email to sync entries across your iPhone, Mac mini, and MacBook Pro.</div>' +
+      '<input class="auth-input" id="authEmail" type="email" placeholder="you@example.com" autocomplete="email" autocapitalize="off">' +
+      '<button class="auth-btn" id="authSendBtn">Send sign-in link</button>' +
+      '<div id="authFeedback"></div>';
+    document.getElementById('authSendBtn').addEventListener('click', sendMagicLink);
+    document.getElementById('authEmail').addEventListener('keydown', function(e){ if (e.key === 'Enter') sendMagicLink(); });
+  }
+
+  function sendMagicLink(){
+    var emailInput = document.getElementById('authEmail');
+    var email = emailInput.value.trim();
+    var btn = document.getElementById('authSendBtn');
+    var feedback = document.getElementById('authFeedback');
+    if (!email || email.indexOf('@') === -1) {
+      feedback.innerHTML = '<div class="auth-error">Enter a valid email address.</div>';
+      return;
+    }
+    btn.disabled = true; btn.textContent = 'Sending…';
+    supabase.auth.signInWithOtp({ email: email, options: { emailRedirectTo: window.location.href } })
+      .then(function(res){
+        if (res.error) {
+          feedback.innerHTML = '<div class="auth-error">'+esc(res.error.message)+'</div>';
+          btn.disabled = false; btn.textContent = 'Send sign-in link';
+        } else {
+          showAuthScreen('checkEmail', email);
+        }
+      });
+  }
+
+  function hideAuthScreen(){
+    document.getElementById('authScreen').style.display = 'none';
+    document.getElementById('app').style.display = 'flex';
+  }
+
+  // ---------- Data loading ----------
+  function loadEntries(){
+    return supabase.from('entries').select('*').order('updated_at', {ascending:false})
+      .then(function(res){
+        if (res.error) { setSyncState(false); return; }
+        entries = res.data.map(rowToEntry);
+        setSyncState(true);
+        renderChips(); renderList();
+      });
+  }
+
+  function subscribeRealtime(userId){
+    if (channel) supabase.removeChannel(channel);
+    channel = supabase.channel('entries-changes')
+      .on('postgres_changes', { event:'*', schema:'public', table:'entries', filter:'user_id=eq.'+userId }, function(){
+        loadEntries();
+      })
+      .subscribe();
+  }
+
+  // ---------- Chip row ----------
+  function renderChips(){
+    var counts = {all: entries.length};
+    CATEGORIES.forEach(function(c){ counts[c.key] = entries.filter(function(e){return e.category===c.key;}).length; });
+    var html = '<button class="chip'+(state.category==='all'?' active':'')+'" data-cat="all">'+
+      '<span class="dot" style="background:#8A8378"></span> All <span class="count">'+counts.all+'</span></button>';
+    CATEGORIES.forEach(function(c){
+      html += '<button class="chip'+(state.category===c.key?' active':'')+'" data-cat="'+c.key+'">'+
+        '<span class="dot" style="background:'+c.color+'"></span> '+c.label+' <span class="count">'+counts[c.key]+'</span></button>';
+    });
+    var row = document.getElementById('chipRow');
+    row.innerHTML = html;
+    Array.prototype.forEach.call(row.querySelectorAll('.chip'), function(btn){
+      btn.addEventListener('click', function(){
+        state.category = btn.getAttribute('data-cat');
+        renderChips(); renderList();
+      });
+    });
+  }
+
+  function getFiltered(){
+    var list = entries.slice();
+    if (state.category !== 'all') list = list.filter(function(e){ return e.category === state.category; });
+    var q = state.query.trim().toLowerCase();
+    if (q) {
+      list = list.filter(function(e){
+        var hay = [e.title, e.content, e.project, (e.tags||[]).join(' ')].join(' ').toLowerCase();
+        return hay.indexOf(q) !== -1;
+      });
+    }
+    list.sort(function(a,b){ return (b.updatedAt||0) - (a.updatedAt||0); });
+    return list;
+  }
+
+  function renderList(){
+    var list = getFiltered();
+    var pane = document.getElementById('listPane');
+    if (list.length === 0) {
+      pane.innerHTML = '<div class="empty-state">'+
+        '<div class="empty-title">'+(entries.length===0?'No entries yet':'Nothing matches')+'</div>'+
+        '<div class="empty-body">'+(entries.length===0
+          ? 'Log a product spec, project note, or a fix you worked out — it\'ll sync to your other devices automatically.'
+          : 'Try a different search term or category.')+'</div></div>';
+      return;
+    }
+    var html = '';
+    list.forEach(function(e){
+      var meta = catMeta(e.category);
+      html += '<button class="entry-item" data-id="'+e.id+'">'+
+        '<span class="entry-dot" style="background:'+meta.color+'"></span>'+
+        '<span style="flex:1; min-width:0;">'+
+          '<div class="entry-title">'+esc(e.title)+'</div>'+
+          '<div class="entry-meta">'+
+            '<span>'+meta.label+'</span>'+
+            (e.project ? '<span class="proj">· '+esc(e.project)+'</span>' : '')+
+            '<span class="date">'+fmtDate(e.updatedAt)+'</span>'+
+          '</div>'+
+        '</span>'+
+      '</button>';
+    });
+    pane.innerHTML = html;
+    Array.prototype.forEach.call(pane.querySelectorAll('.entry-item'), function(btn){
+      btn.addEventListener('click', function(){ openDetail(btn.getAttribute('data-id')); });
+    });
+  }
+
+  // ---------- Detail sheet ----------
+  function openDetail(id){
+    state.selectedId = id;
+    var e = entries.find(function(x){ return x.id === id; });
+    if (!e) return;
+    var meta = catMeta(e.category);
+    var tagsHtml = (e.tags && e.tags.length) ?
+      '<div class="tag-row">'+e.tags.map(function(t){ return '<span class="tag-chip">#'+esc(t)+'</span>'; }).join('')+'</div>' : '';
+    document.getElementById('detailBody').innerHTML =
+      '<div class="badge" style="border-color:'+meta.color+'; color:'+meta.color+'">'+meta.label+'</div>'+
+      '<h1 class="detail-title">'+esc(e.title)+'</h1>'+
+      '<div class="detail-meta-row">'+
+        (e.project ? '<span class="project-pill">'+esc(e.project)+'</span>' : '')+
+        '<span class="detail-date">Updated '+fmtDate(e.updatedAt)+'</span>'+
+      '</div>'+
+      tagsHtml+
+      '<div class="divider"></div>'+
+      '<div class="content-text">'+(e.content ? esc(e.content) : '<em style="color:#565a5f">No content added.</em>')+'</div>'+
+      '<div id="confirmZone"></div>';
+    document.getElementById('detailSheet').classList.add('open');
+  }
+
+  document.getElementById('detailClose').addEventListener('click', function(){
+    document.getElementById('detailSheet').classList.remove('open');
+  });
+  document.getElementById('detailEditBtn').addEventListener('click', function(){
+    var e = entries.find(function(x){ return x.id === state.selectedId; });
+    if (!e) return;
+    document.getElementById('detailSheet').classList.remove('open');
+    openEditor(e);
+  });
+  document.getElementById('detailDeleteBtn').addEventListener('click', function(){
+    var zone = document.getElementById('confirmZone');
+    zone.innerHTML = '<div class="confirm-box">Delete this entry? This can\'t be undone.'+
+      '<div class="confirm-actions">'+
+      '<button class="btn-danger" id="confirmDeleteBtn">Delete</button>'+
+      '<button class="btn-ghost" id="cancelDeleteBtn">Keep it</button>'+
+      '</div></div>';
+    document.getElementById('confirmDeleteBtn').addEventListener('click', function(){
+      var id = state.selectedId;
+      supabase.from('entries').delete().eq('id', id).then(function(res){
+        if (res.error) { showToast('delete failed'); return; }
+        entries = entries.filter(function(x){ return x.id !== id; });
+        showToast('deleted');
+        document.getElementById('detailSheet').classList.remove('open');
+        renderChips(); renderList();
+      });
+    });
+    document.getElementById('cancelDeleteBtn').addEventListener('click', function(){ zone.innerHTML=''; });
+  });
+
+  // ---------- Editor sheet ----------
+  function renderEditorChips(){
+    var html = '';
+    CATEGORIES.forEach(function(c){
+      var active = draft.category === c.key;
+      html += '<button class="chip'+(active?' active':'')+'" data-cat="'+c.key+'" style="'+
+        (active ? 'background:'+c.color+'22; border-color:'+c.color+'; color:#E8E6E1;' : '')+'">'+
+        '<span class="dot" style="background:'+c.color+'"></span>'+c.label+'</button>';
+    });
+    var row = document.getElementById('editorChipRow');
+    row.innerHTML = html;
+    Array.prototype.forEach.call(row.querySelectorAll('.chip'), function(btn){
+      btn.addEventListener('click', function(){
+        draft.category = btn.getAttribute('data-cat');
+        renderEditorChips();
+      });
+    });
+  }
+
+  function openEditor(existing){
+    draft = existing ? {
+      id: existing.id, category: existing.category, project: existing.project || '',
+      tags: (existing.tags||[]).join(', ')
+    } : { id:null, category:'note', project:'', tags:'' };
+
+    document.getElementById('editorLabel').textContent = existing ? 'EDIT ENTRY' : 'NEW ENTRY';
+    document.getElementById('draftTitle').value = existing ? existing.title : '';
+    document.getElementById('draftProject').value = draft.project;
+    document.getElementById('draftTags').value = draft.tags;
+    document.getElementById('draftContent').value = existing ? existing.content : '';
+    renderEditorChips();
+    document.getElementById('editorSheet').classList.add('open');
+    setTimeout(function(){ document.getElementById('draftTitle').focus(); }, 300);
+  }
+  function closeEditor(){
+    document.getElementById('editorSheet').classList.remove('open');
+    draft = null;
+  }
+  document.getElementById('editorClose').addEventListener('click', closeEditor);
+  document.getElementById('fabNew').addEventListener('click', function(){ openEditor(null); });
+
+  document.getElementById('draftSaveBtn').addEventListener('click', function(){
+    var title = document.getElementById('draftTitle').value.trim();
+    if (!title) { document.getElementById('draftTitle').focus(); return; }
+    var project = document.getElementById('draftProject').value.trim();
+    var tagsArr = document.getElementById('draftTags').value.split(',').map(function(t){return t.trim();}).filter(Boolean);
+    var content = document.getElementById('draftContent').value;
+    var btn = document.getElementById('draftSaveBtn');
+    btn.disabled = true; btn.textContent = 'Saving…';
+
+    var promise;
+    if (draft.id) {
+      promise = supabase.from('entries').update({
+        title:title, category:draft.category, project:project, tags:tagsArr, content:content, updated_at:new Date().toISOString()
+      }).eq('id', draft.id);
+    } else {
+      promise = supabase.from('entries').insert({
+        title:title, category:draft.category, project:project, tags:tagsArr, content:content, user_id: session.user.id
+      });
+    }
+    promise.then(function(res){
+      btn.disabled = false; btn.textContent = 'Save entry';
+      if (res.error) { showToast('save failed'); return; }
+      showToast('saved');
+      closeEditor();
+      loadEntries();
+    });
+  });
+
+  // ---------- Search ----------
+  var searchInput = document.getElementById('searchInput');
+  var searchClear = document.getElementById('searchClear');
+  searchInput.addEventListener('input', function(){
+    state.query = searchInput.value;
+    searchClear.style.display = state.query ? 'block' : 'none';
+    renderList();
+  });
+  searchClear.addEventListener('click', function(){
+    searchInput.value = ''; state.query = ''; searchClear.style.display = 'none';
+    renderList(); searchInput.focus();
+  });
+
+  // ---------- Sign out ----------
+  document.getElementById('accountBtn').addEventListener('click', function(){
+    supabase.auth.signOut();
+  });
+
+  // ---------- Init / auth state ----------
+  if (!configured) {
+    showAuthScreen('login');
+  } else {
+    supabase.auth.onAuthStateChange(function(event, sess){
+      session = sess;
+      if (session) {
+        hideAuthScreen();
+        loadEntries().then(function(){ subscribeRealtime(session.user.id); });
+      } else {
+        if (channel) { supabase.removeChannel(channel); channel = null; }
+        entries = [];
+        showAuthScreen('login');
+      }
+    });
+  }
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function(){
+      navigator.serviceWorker.register('sw.js').catch(function(){});
+    });
+  }
+})();
+</script>
+</body>
+</html>
